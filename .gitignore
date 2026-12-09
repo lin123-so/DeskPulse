@@ -1,0 +1,12 @@
+.venv/
+.workbuddy/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+dist/
+*.spec
+settings.json
+settings.json.tmp
+*.log
+*.miora
