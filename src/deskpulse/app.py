@@ -39,6 +39,17 @@ class RecycleWorker(QRunnable):
         self.signals.finished.emit(success, message)
 
 
+class TaskManagerWorker(QRunnable):
+    def __init__(self) -> None:
+        super().__init__()
+        self.signals = WorkerSignals()
+
+    @Slot()
+    def run(self) -> None:
+        success, message = open_task_manager()
+        self.signals.finished.emit(success, message)
+
+
 class DeskPulseController(QObject):
     def __init__(
         self,
@@ -70,6 +81,7 @@ class DeskPulseController(QObject):
         self.toast = Toast()
         self._dialog: SettingsDialog | None = None
         self._recycle_worker: RecycleWorker | None = None
+        self._task_manager_worker: TaskManagerWorker | None = None
         self._storage_warning_shown = False
         self._shutting_down = False
 
@@ -354,8 +366,17 @@ class DeskPulseController(QObject):
         self.show_toast(message)
 
     def open_task_manager(self) -> None:
-        _success, message = open_task_manager()
-        self.show_toast(message)
+        # 放到后台线程：系统弹出权限确认时，悬浮窗不会卡住。
+        if self._task_manager_worker is not None:
+            return
+        worker = TaskManagerWorker()
+        self._task_manager_worker = worker
+        worker.signals.finished.connect(self._task_manager_finished)
+        QThreadPool.globalInstance().start(worker)
+
+    def _task_manager_finished(self, _success: bool, message: str) -> None:
+        self._task_manager_worker = None
+        self.show_toast(message, 4000)
 
     def empty_recycle_bin(self) -> None:
         if self._recycle_worker is not None:

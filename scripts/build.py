@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import os
 import subprocess
 import sys
@@ -10,6 +11,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Build the single-file DeskPulse.exe")
+    parser.add_argument(
+        "--dist",
+        default=str(ROOT / "dist"),
+        help="输出目录，默认为项目下的 dist",
+    )
+    options = parser.parse_args()
     command = [
         sys.executable,
         "-m",
@@ -27,7 +35,7 @@ def main() -> int:
         "--paths",
         str(ROOT / "src"),
         "--distpath",
-        str(ROOT / "dist"),
+        options.dist,
         "--workpath",
         str(ROOT / "build"),
         "--specpath",

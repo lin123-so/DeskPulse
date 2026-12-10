@@ -64,3 +64,20 @@ def test_refresh_fast_updates_temperature_and_mascot(controller):
     assert controller.widget._temperature is not None
     assert controller.widget._mascot_state is not None
     assert controller.widget.temperature_row.value_label.text().endswith("°C")
+
+
+def test_open_task_manager_runs_in_background_and_reports_result(controller):
+    from unittest.mock import MagicMock, patch
+
+    from PySide6.QtCore import QThreadPool
+
+    controller.show_toast = MagicMock()
+    with patch("deskpulse.app.open_task_manager", return_value=(False, "无法打开任务管理器：测试")) as launch:
+        controller.open_task_manager()
+        assert controller._task_manager_worker is not None
+        assert QThreadPool.globalInstance().waitForDone(5000)
+        QCoreApplication.processEvents()
+
+    launch.assert_called_once()
+    assert controller._task_manager_worker is None
+    controller.show_toast.assert_called_once_with("无法打开任务管理器：测试", 4000)

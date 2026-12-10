@@ -2,7 +2,7 @@
 
 DeskPulse 是一个 Windows 桌面系统状态悬浮小部件，使用 Python、PySide6 和 psutil 构建。它以一张紧凑的小卡片显示 CPU、内存、磁盘、网速、电池和温度，卡片旁边有一个会随温度变化形象的小角色。
 
-- 当前版本：**v0.2.0**（2026-12-10）
+- 当前版本：**v0.2.1**（2026-12-10）
 - 支持系统：Windows 10 / 11 64 位
 - 许可证：[MIT](LICENSE)
 
@@ -211,6 +211,16 @@ DeskPulse 默认读取 Windows 的系统热区温度。这个读数来自系统�
 ## 版本记录
 
 每个版本都会在 [GitHub Releases](https://github.com/lin123-so/DeskPulse/releases) 和 [Gitee 发行版](https://gitee.com/serfhjk/DeskPulse/releases) 页面发布，页面里附有可直接运行的 `DeskPulse.exe` 和它的 SHA-256 校验值。
+
+### v0.2.1（2026-12-10）
+
+修复任务管理器在某些系统设置下无法打开的问题。
+
+- 在关闭了 UAC 提示的电脑上，单击“任务管理器”会提示“请求的操作需要提升”。现在遇到这种情况会改由 Windows 系统外壳启动任务管理器。
+- 打开任务管理器改为在后台执行；如果系统弹出权限确认，悬浮窗不会卡住。
+- 构建脚本的输出目录可以通过 `--dist` 指定。
+
+[发行版 v0.2.1](https://github.com/lin123-so/DeskPulse/releases/tag/v0.2.1) · [完整改动 v0.2.0 → v0.2.1](https://github.com/lin123-so/DeskPulse/compare/v0.2.0...v0.2.1)
 
 ### v0.2.0（2026-12-10）
 
