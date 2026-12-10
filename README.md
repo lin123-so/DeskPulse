@@ -208,7 +208,11 @@ DeskPulse 默认读取 Windows 的系统热区温度。这个读数来自系统�
 
 ## 版本记录
 
+每个版本都会在 [GitHub Releases](https://github.com/lin123-so/DeskPulse/releases) 和 [Gitee 发行版](https://gitee.com/serfhjk/DeskPulse/releases) 页面发布，页面里附有可直接运行的 `DeskPulse.exe` 和它的 SHA-256 校验值。
+
 ### v0.2.0（2026-12-10）
+
+主题、测温和窗口大小调节是这个版本的主要内容。
 
 - 新增主题系统：主题包从程序旁的 `themes` 文件夹加载，可在设置面板或托盘菜单中切换。
 - 新增默认主题“小脉”和 7 个角色主题。
@@ -218,12 +222,19 @@ DeskPulse 默认读取 Windows 的系统热区温度。这个读数来自系统�
 - 新增 `--diagnose` 命令，用于排查主题和温度问题。
 - 新增[主题包格式](docs/THEMES.md)说明和主题包制作脚本。
 
+[发行版 v0.2.0](https://github.com/lin123-so/DeskPulse/releases/tag/v0.2.0) · [完整改动 v0.1.0 → v0.2.0](https://github.com/lin123-so/DeskPulse/compare/v0.1.0...v0.2.0)
+
 ### v0.1.0（2026-12-09）
 
-- 首个版本。
+首个版本。
+
 - 紧凑单卡片轮播显示 CPU、内存、磁盘、网速和电池。
 - 悬停暂停、圆点手动切换、透明度调节和鼠标穿透。
+- 窗口置顶、自由拖动、位置记忆，支持多显示器和系统缩放。
 - 一键打开任务管理器，长按清空回收站。
+- 可选开机启动。
+
+[发行版 v0.1.0](https://github.com/lin123-so/DeskPulse/releases/tag/v0.1.0)
 
 ## 配置与隐私
 
