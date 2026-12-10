@@ -2,3 +2,4 @@
 PyInstaller>=6.10,<7
 pytest>=8,<10
 Pillow>=11,<13
+numpy>=2,<3

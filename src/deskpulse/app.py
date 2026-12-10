@@ -7,19 +7,20 @@ import sys
 from collections.abc import Sequence
 
 from PySide6.QtCore import QObject, QPoint, QRect, QRunnable, Qt, QThreadPool, QTimer, Signal, Slot
-from PySide6.QtGui import QAction, QGuiApplication
+from PySide6.QtGui import QAction, QActionGroup, QGuiApplication
 from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QSystemTrayIcon
 
 from . import __app_name__, __version__
 from .autostart import set_auto_start
-from .config import Settings, SettingsStore
+from .config import Settings, SettingsStore, application_directory, theme_pack_root
 from .controls import Toast
 from .icon import create_app_icon
 from .monitors import SystemMonitor
 from .settings_dialog import SettingsDialog
 from .single_instance import SingleInstance
 from .system_actions import empty_recycle_bin, open_task_manager
-from .theme import APP_STYLESHEET
+from .temperature import TemperatureMonitor, ThermalZoneReader
+from .theme import APP_STYLESHEET, ThemeRegistry
 from .widget import DesktopWidget
 
 
@@ -39,15 +40,32 @@ class RecycleWorker(QRunnable):
 
 
 class DeskPulseController(QObject):
-    def __init__(self, app: QApplication, *, persist_settings: bool = True) -> None:
+    def __init__(
+        self,
+        app: QApplication,
+        *,
+        persist_settings: bool = True,
+        registry: ThemeRegistry | None = None,
+        temperature: TemperatureMonitor | None = None,
+        show_tray: bool = True,
+    ) -> None:
         super().__init__()
         self.app = app
         self.persist_settings = persist_settings
+        self.show_tray = show_tray
         self.store = SettingsStore()
         self.settings: Settings = self.store.load()
         self.monitor = SystemMonitor()
         self.monitor.selected_nic = self.settings.selected_nic
-        self.widget = DesktopWidget(self.settings.opacity, self.settings.always_on_top)
+        self.registry = registry if registry is not None else ThemeRegistry()
+        self.temperature = temperature if temperature is not None else TemperatureMonitor(
+            cool_below=self.settings.cool_below, hot_from=self.settings.hot_from
+        )
+        self.temperature.set_source_mode(self.settings.temp_source)
+        self.widget = DesktopWidget(
+            self.settings.opacity, self.settings.always_on_top, self.registry.get(self.settings.theme)
+        )
+        self.widget.set_scale(self.settings.scale)
         self.widget.select_disk(self.settings.selected_disk)
         self.toast = Toast()
         self._dialog: SettingsDialog | None = None
@@ -94,13 +112,31 @@ class DeskPulseController(QObject):
         menu.addSeparator()
         menu.addAction(self.click_through_action)
         menu.addAction(self.top_action)
+        self.theme_menu = menu.addMenu("主题")
+        self._theme_actions: dict[str, QAction] = {}
+        self._rebuild_theme_menu()
         menu.addAction(settings_action)
         menu.addSeparator()
         menu.addAction(quit_action)
         menu.aboutToShow.connect(self._sync_tray)
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(self._tray_activated)
-        self.tray.show()
+        if self.show_tray:
+            self.tray.show()
+
+    def _rebuild_theme_menu(self) -> None:
+        self.theme_menu.clear()
+        self._theme_actions = {}
+        group = QActionGroup(self.theme_menu)
+        group.setExclusive(True)
+        for theme in self.registry.ordered():
+            action = QAction(theme.name, self.theme_menu)
+            action.setCheckable(True)
+            action.setActionGroup(group)
+            action.triggered.connect(lambda _checked=False, theme_id=theme.id: self.change_theme(theme_id))
+            self.theme_menu.addAction(action)
+            self._theme_actions[theme.id] = action
+        self._sync_theme_menu()
 
     def _connect_widget(self) -> None:
         self.widget.settingsRequested.connect(self.open_settings)
@@ -157,6 +193,39 @@ class DeskPulseController(QObject):
         self.click_through_action.blockSignals(True)
         self.click_through_action.setChecked(self.settings.click_through)
         self.click_through_action.blockSignals(False)
+        self._sync_theme_menu()
+
+    def _sync_theme_menu(self) -> None:
+        for theme_id, action in self._theme_actions.items():
+            action.blockSignals(True)
+            action.setChecked(theme_id == self.settings.theme)
+            action.blockSignals(False)
+
+    def change_theme(self, theme_id: str) -> None:
+        if theme_id not in self.registry.themes:
+            return
+        self.settings.theme = theme_id
+        self.widget.set_theme(self.registry.get(theme_id))
+        self.save_settings()
+        self._sync_theme_menu()
+
+    def change_scale(self, percent: int) -> None:
+        if percent == self.settings.scale and self.widget.scale.percent == percent:
+            return
+        self.settings.scale = percent
+        self.widget.set_scale(percent)
+        self.schedule_save()
+        self.ensure_visible()
+
+    def change_temperature(self, cool_below: float, hot_from: float, source: str) -> None:
+        self.settings.cool_below = cool_below
+        self.settings.hot_from = hot_from
+        self.settings.temp_source = source
+        self.temperature.set_thresholds(cool_below, hot_from)
+        self.temperature.set_source_mode(source)
+        self.temperature.reset()
+        self.save_settings()
+        self.refresh_fast()
 
     def _tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
         if reason == QSystemTrayIcon.ActivationReason.DoubleClick:
@@ -174,6 +243,7 @@ class DeskPulseController(QObject):
     def _visibility_changed(self, visible: bool) -> None:
         if visible:
             self.monitor.reset_network_baseline()
+            self.temperature.reset()
             self.refresh_fast()
             self.refresh_slow()
             self.fast_timer.start()
@@ -187,7 +257,9 @@ class DeskPulseController(QObject):
         if not self.widget.isVisible():
             return
         try:
-            self.widget.set_fast_metrics(self.monitor.fast_metrics())
+            metrics = self.monitor.fast_metrics()
+            self.widget.set_fast_metrics(metrics)
+            self.widget.set_temperature(self.temperature.update(metrics.cpu_percent))
         except (OSError, RuntimeError) as exc:
             logging.warning("Fast metrics refresh failed: %s", exc)
 
@@ -250,6 +322,7 @@ class DeskPulseController(QObject):
             self.settings,
             self.monitor.available_interfaces(),
             str(self.store.path),
+            self.registry,
             self.widget,
         )
         self._dialog = dialog
@@ -257,6 +330,9 @@ class DeskPulseController(QObject):
         dialog.alwaysOnTopChanged.connect(self.change_always_on_top)
         dialog.autoStartRequested.connect(self.change_auto_start)
         dialog.nicChanged.connect(self.change_nic)
+        dialog.themeChanged.connect(self.change_theme)
+        dialog.scaleChanged.connect(self.change_scale)
+        dialog.temperatureChanged.connect(self.change_temperature)
         dialog.finished.connect(lambda _result: setattr(self, "_dialog", None))
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.show()
@@ -316,12 +392,47 @@ class DeskPulseController(QObject):
 def _parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="DeskPulse system status widget")
     parser.add_argument("--version", action="version", version=f"DeskPulse {__version__}")
+    parser.add_argument(
+        "--diagnose",
+        action="store_true",
+        help="列出已加载的主题和温度读数，写入程序旁的 diagnostics.txt 后退出",
+    )
     parser.add_argument("--smoke-test", action="store_true", help=argparse.SUPPRESS)
     return parser.parse_args(list(argv))
 
 
+def _diagnose() -> int:
+    """Report what the packaged program can see, without opening any window."""
+    lines = [f"DeskPulse {__version__}"]
+    try:
+        lines.append(f"themes folder: {theme_pack_root()}")
+        registry = ThemeRegistry()
+        for theme in registry.ordered():
+            lines.append(f"theme: {theme.id} = {theme.name}")
+        for error in registry.errors:
+            lines.append(f"skipped: {error}")
+    except (OSError, RuntimeError) as exc:
+        lines.append(f"themes: unavailable ({exc})")
+    reader = ThermalZoneReader()
+    zone = reader.read()
+    if zone is None:
+        lines.append(f"thermal zone: unavailable ({reader.error or 'no reading'}); the load estimate is used")
+    else:
+        lines.append(f"thermal zone: {zone:.1f} C")
+    text = "\n".join(lines) + "\n"
+    try:
+        (application_directory() / "diagnostics.txt").write_text(text, encoding="utf-8")
+    except OSError:
+        pass
+    if sys.stdout is not None:
+        sys.stdout.write(text)
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parse_args(sys.argv[1:] if argv is None else argv)
+    if args.diagnose:
+        return _diagnose()
     if sys.platform == "win32":
         try:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DeskPulse.Desktop.1")

@@ -140,6 +140,7 @@ class SystemMonitor:
             cpu_percent=float(psutil.cpu_percent(interval=None)),
             memory=self.memory(),
             network=self.network(),
+            cpu_count=int(psutil.cpu_count() or 0),
         )
 
     @staticmethod

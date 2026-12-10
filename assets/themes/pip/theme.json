@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "id": "pip",
+  "name": "小脉（默认）",
+  "palette": {
+    "card": "#0f131c",
+    "border": "#2b3341",
+    "text": "#f2f4f8",
+    "muted": "#929bac",
+    "faint": "#6f7888",
+    "accent": "#7772e2",
+    "accent_end": "#55b98f"
+  }
+}

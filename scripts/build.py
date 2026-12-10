@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -21,6 +22,8 @@ def main() -> int:
         "DeskPulse",
         "--icon",
         str(ROOT / "assets" / "deskpulse.ico"),
+        "--add-data",
+        f"{ROOT / 'assets' / 'themes' / 'pip'}{os.pathsep}themes/pip",
         "--paths",
         str(ROOT / "src"),
         "--distpath",

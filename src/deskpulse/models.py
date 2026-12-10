@@ -38,6 +38,7 @@ class FastMetrics:
     cpu_percent: float
     memory: MemoryStats
     network: NetworkStats
+    cpu_count: int = 0
 
 
 @dataclass(frozen=True)
